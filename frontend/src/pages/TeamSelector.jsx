@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { teamsApi } from '../services/api';
+import { teamNameParamSchema } from '../contracts/index.js';
 
 const TeamSelector = () => {
   const navigate = useNavigate();
@@ -9,6 +10,7 @@ const TeamSelector = () => {
   const [error, setError] = useState(null);
   const [newTeamName, setNewTeamName] = useState('');
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [formError, setFormError] = useState(null);
 
   const fetchTeams = async () => {
     try {
@@ -30,17 +32,26 @@ const TeamSelector = () => {
 
   const handleCreateTeam = async (e) => {
     e.preventDefault();
-    if (!newTeamName.trim()) return;
+    const slug = newTeamName.trim().toLowerCase();
+    const parsed = teamNameParamSchema.safeParse(slug);
+    if (!parsed.success) {
+      const msg = parsed.error.errors[0]?.message || 'Use only letters, numbers, and hyphens.';
+      setFormError(msg);
+      return;
+    }
+
+    setFormError(null);
 
     try {
       const teamData = {
-        displayName: newTeamName.charAt(0).toUpperCase() + newTeamName.slice(1) + ' Team',
-        description: `Days since tracking for ${newTeamName} team`,
-        categories: ['deployment', 'meeting', 'release']
+        displayName:
+          slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, ' ') + ' team',
+        description: `Days since tracking for ${slug}`,
+        categories: ['deployment', 'meeting', 'release'],
       };
 
-      await teamsApi.createOrUpdate(newTeamName.toLowerCase(), teamData);
-      navigate(`/${newTeamName.toLowerCase()}`);
+      await teamsApi.createOrUpdate(slug, teamData);
+      navigate(`/${slug}`);
     } catch (err) {
       console.error('Error creating team:', err);
       setError('Failed to create team. Please try again.');
@@ -49,101 +60,128 @@ const TeamSelector = () => {
 
   if (isLoading) {
     return (
-      <div className="text-center">
+      <div className="text-center" aria-busy="true" aria-live="polite">
         <div className="spinner" style={{ margin: '2rem auto' }}></div>
-        <p className="text-gray-600">Loading teams...</p>
+        <p className="text-muted">Loading teams…</p>
       </div>
     );
   }
 
   return (
-    <div className="text-center">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-gray-900 mb-4">
-          Welcome to Days Since
-        </h1>
-        <p className="text-xl text-gray-600">
-          Track important events and milestones for your teams
+    <div className="home-page">
+      <header className="home-hero text-center">
+        <h1 className="hero-title">Days Since</h1>
+        <p className="hero-subtitle text-muted">
+          Track how long it has been since important team events.
         </p>
-      </div>
+      </header>
 
       {error && (
-        <div className="card mb-6" style={{ maxWidth: '500px', margin: '0 auto', borderLeft: '4px solid #EF4444' }}>
-          <p className="text-red-600">{error}</p>
+        <div className="alert-banner" style={{ maxWidth: '28rem', margin: '0 auto 0.75rem' }} role="alert">
+          <p className="alert-banner__text">{error}</p>
+          <button type="button" className="btn btn-outline btn-sm" onClick={fetchTeams}>
+            Retry
+          </button>
         </div>
       )}
 
-      <div className="card" style={{ maxWidth: '600px', margin: '0 auto' }}>
-        <h2 className="text-2xl font-semibold mb-6">Select a Team</h2>
-        
+      <section
+        className="card card-compact home-card"
+        aria-labelledby="team-picker-heading"
+      >
+        <h2 id="team-picker-heading" className="section-title" style={{ marginBottom: '0.75rem' }}>
+          Choose a team
+        </h2>
+
         {teams.length === 0 ? (
-          <div className="mb-6">
-            <p className="text-gray-600 mb-4">No teams found. Create your first team to get started!</p>
-          </div>
+          <p className="text-muted" style={{ marginBottom: '0.75rem' }}>
+            No teams yet. Create one below to get started.
+          </p>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-            {teams.map(team => (
-              <button
-                key={team.name}
-                className="btn btn-outline text-left p-4 h-auto"
-                onClick={() => navigate(`/${team.name}`)}
-              >
-                <div className="font-semibold">{team.displayName}</div>
-                <div className="text-sm text-gray-600 mt-1">{team.description}</div>
-              </button>
+          <ul className="team-list" role="list">
+            {teams.map((team) => (
+              <li key={team.name} className="team-list__item">
+                <button
+                  type="button"
+                  className="team-tile"
+                  onClick={() => navigate(`/${team.name}`)}
+                >
+                  <span className="team-tile__name">{team.displayName}</span>
+                  {team.description && (
+                    <span className="team-tile__desc text-muted">{team.description}</span>
+                  )}
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
 
         {!showCreateForm ? (
           <button
-            className="btn btn-primary"
-            onClick={() => setShowCreateForm(true)}
+            type="button"
+            className="btn btn-primary btn-compact"
+            style={{ marginTop: '0.25rem' }}
+            onClick={() => {
+              setShowCreateForm(true);
+              setFormError(null);
+            }}
           >
-            ➕ Create New Team
+            Create new team
           </button>
         ) : (
-          <form onSubmit={handleCreateTeam} className="text-left">
-            <div className="form-group">
+          <form onSubmit={handleCreateTeam} className="create-team-form">
+            {formError && (
+              <div id="team-form-error" className="form-banner" role="alert">
+                {formError}
+              </div>
+            )}
+            <div className="form-group" style={{ marginBottom: '0.65rem' }}>
               <label htmlFor="teamName" className="form-label">
-                Team Name
+                Team URL slug
               </label>
               <input
                 type="text"
                 id="teamName"
                 value={newTeamName}
-                onChange={(e) => setNewTeamName(e.target.value)}
+                onChange={(e) => {
+                  setNewTeamName(e.target.value);
+                  setFormError(null);
+                }}
                 className="form-input"
-                placeholder="e.g., dxl, umoja, frontend"
-                required
+                placeholder="e.g. dxl, umoja, frontend"
+                autoComplete="off"
+                aria-invalid={formError ? 'true' : 'false'}
+                aria-describedby={formError ? 'team-form-error' : 'team-slug-hint'}
               />
-              <p className="text-sm text-gray-500 mt-1">
-                Use lowercase letters, numbers, and hyphens only
+              <p id="team-slug-hint" className="text-muted" style={{ fontSize: '0.8125rem', marginTop: '0.35rem' }}>
+                Lowercase letters, numbers, and hyphens only. This is the first segment of your team URL (for example{' '}
+                <span className="inline-code">/dxl</span>).
               </p>
             </div>
-            
-            <div className="flex gap-2">
+
+            <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className="btn btn-outline"
+                className="btn btn-outline btn-compact"
                 onClick={() => {
                   setShowCreateForm(false);
                   setNewTeamName('');
+                  setFormError(null);
                 }}
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="btn btn-primary"
+                className="btn btn-primary btn-compact"
                 disabled={!newTeamName.trim()}
               >
-                Create Team
+                Create team
               </button>
             </div>
           </form>
         )}
-      </div>
+      </section>
     </div>
   );
 };
