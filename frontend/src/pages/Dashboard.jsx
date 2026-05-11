@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import EventCard from '../components/EventCard.jsx';
 import { eventsApi } from '../services/api';
@@ -9,115 +9,141 @@ const Dashboard = () => {
   const [events, setEvents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [updatingIds, setUpdatingIds] = useState(() => new Set());
 
-  const fetchEvents = async () => {
-    try {
-      setIsLoading(true);
-      const response = await eventsApi.getByTeam(teamName);
-      setEvents(response.data);
-      setError(null);
-    } catch (err) {
-      console.error('Error fetching events:', err);
-      setError('Failed to load events. Please try again.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const fetchEvents = useCallback(
+    async (options = {}) => {
+      const { silent } = options;
+      try {
+        if (!silent) {
+          setIsLoading(true);
+        }
+        const response = await eventsApi.getByTeam(teamName);
+        setEvents(response.data);
+        setError(null);
+      } catch (err) {
+        console.error('Error fetching events:', err);
+        setError('Failed to load events. Please try again.');
+      } finally {
+        if (!silent) {
+          setIsLoading(false);
+        }
+      }
+    },
+    [teamName]
+  );
 
   useEffect(() => {
     fetchEvents();
-  }, [teamName]);
+  }, [fetchEvents]);
+
+  const setUpdating = (eventId, on) => {
+    setUpdatingIds((prev) => {
+      const next = new Set(prev);
+      if (on) {
+        next.add(eventId);
+      } else {
+        next.delete(eventId);
+      }
+      return next;
+    });
+  };
 
   const handleMarkHappened = async (eventId) => {
+    setError(null);
+    setUpdating(eventId, true);
     try {
-      await eventsApi.update(teamName, eventId);
-      await fetchEvents(); // Refresh the list
+      const { data } = await eventsApi.update(teamName, eventId);
+      setEvents((prev) =>
+        prev.map((e) => (String(e._id) === String(eventId) ? { ...e, ...data } : e))
+      );
     } catch (err) {
       console.error('Error marking event as happened:', err);
       setError('Failed to update event. Please try again.');
-    }
-  };
-
-  const handleDeleteEvent = async (eventId) => {
-    if (!window.confirm('Are you sure you want to delete this event?')) {
-      return;
-    }
-
-    try {
-      await eventsApi.delete(teamName, eventId);
-      await fetchEvents(); // Refresh the list
-    } catch (err) {
-      console.error('Error deleting event:', err);
-      setError('Failed to delete event. Please try again.');
+    } finally {
+      setUpdating(eventId, false);
     }
   };
 
   if (isLoading) {
     return (
-      <div className="text-center">
+      <div className="text-center" aria-busy="true" aria-live="polite">
         <div className="spinner" style={{ margin: '2rem auto' }}></div>
-        <p className="text-gray-600">Loading events...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="text-center">
-        <div className="card" style={{ maxWidth: '500px', margin: '2rem auto' }}>
-          <p className="text-red-600 mb-4">{error}</p>
-          <button className="btn btn-primary" onClick={fetchEvents}>
-            Try Again
-          </button>
-        </div>
+        <p className="text-muted">Loading events...</p>
       </div>
     );
   }
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">
-            {teamName.charAt(0).toUpperCase() + teamName.slice(1)} Team
+      {error && (
+        <div
+          className="alert-banner"
+          role="alert"
+          aria-live="assertive"
+        >
+          <p className="alert-banner__text">{error}</p>
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => fetchEvents({ silent: true })}
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      <div
+        className="page-header dashboard-header"
+        tabIndex={-1}
+      >
+        <div className="page-header__text">
+          <h1 className="page-title">
+            {teamName.charAt(0).toUpperCase() + teamName.slice(1)} team
           </h1>
-          <p className="text-gray-600 mt-2">
-            Track your team's important events and milestones
+          <p className="page-subtitle text-muted">
+            Track milestones and log when something happens again.
           </p>
         </div>
         <button
-          className="btn btn-primary"
+          type="button"
+          className="btn btn-primary btn-compact"
           onClick={() => navigate(`/${teamName}/add-event`)}
         >
-          ➕ Add Event
+          Add event
         </button>
       </div>
 
       {events.length === 0 ? (
         <div className="text-center">
-          <div className="card" style={{ maxWidth: '500px', margin: '2rem auto' }}>
-            <div className="text-6xl mb-4">📅</div>
-            <h2 className="text-xl font-semibold mb-2">No events yet</h2>
-            <p className="text-gray-600 mb-4">
-              Start tracking your team's events by adding your first event.
+          <div className="card card-compact" style={{ maxWidth: '28rem', margin: '0 auto' }}>
+            <div className="empty-emoji" aria-hidden="true">
+              📅
+            </div>
+            <h2 className="section-title">No events yet</h2>
+            <p className="text-muted mb-4">
+              Add your first event to start counting days since it last happened.
             </p>
             <button
-              className="btn btn-primary"
+              type="button"
+              className="btn btn-primary btn-compact"
               onClick={() => navigate(`/${teamName}/add-event`)}
             >
-              Add Your First Event
+              Add your first event
             </button>
           </div>
         </div>
       ) : (
-        <div className={`grid gap-6 ${events.length === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}>
-          {events.map(event => (
+        <div
+          className={`event-grid ${events.length === 1 ? 'event-grid--single' : ''}`}
+          id="event-list"
+        >
+          {events.map((event) => (
             <EventCard
               key={event._id}
               event={event}
               onMarkHappened={handleMarkHappened}
-              onDelete={() => {}} // No-op since delete button is removed
-              isLoading={isLoading}
+              isUpdating={updatingIds.has(event._id)}
             />
           ))}
         </div>

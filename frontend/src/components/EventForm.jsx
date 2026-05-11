@@ -1,19 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { eventsApi } from '../services/api';
+import { createEventBodySchema } from '../contracts/index.js';
 import './EventForm.css';
 
 const EventForm = ({ onSubmit, onCancel, isLoading, initialData = {}, teamName }) => {
   const [formData, setFormData] = useState({
     name: initialData.name || '',
-    category: null // Default to null
+    category: null,
   });
   const [availableCategories, setAvailableCategories] = useState([]);
   const [loadingCategories, setLoadingCategories] = useState(true);
+  const [fieldError, setFieldError] = useState(null);
 
   useEffect(() => {
     const fetchCategories = async () => {
       if (!teamName) return;
-      
+
       try {
         const response = await eventsApi.getCategories(teamName);
         setAvailableCategories(response.data);
@@ -30,29 +32,42 @@ const EventForm = ({ onSubmit, onCancel, isLoading, initialData = {}, teamName }
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
+    setFieldError(null);
+    setFormData((prev) => ({
       ...prev,
-      [name]: value === '' ? null : value // Convert empty string to null
+      [name]: value === '' ? null : value,
     }));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (formData.name.trim()) {
-      onSubmit(formData); // category is already null or a valid category
+    const parsed = createEventBodySchema.safeParse(formData);
+    if (!parsed.success) {
+      const msg = parsed.error.errors[0]?.message || 'Please fix the highlighted fields.';
+      setFieldError(msg);
+      return;
     }
+    setFieldError(null);
+    onSubmit(parsed.data);
   };
 
   return (
     <div className="event-form-container">
-      <form className="event-form" onSubmit={handleSubmit}>
+      <form className="event-form" onSubmit={handleSubmit} noValidate>
         <h2 className="form-title">
-          {initialData._id ? 'Edit Event' : 'Add New Event'}
+          {initialData._id ? 'Edit event' : 'Add new event'}
         </h2>
-        
+
+        {fieldError && (
+          <div id="form-error" className="form-banner" role="alert">
+            {fieldError}
+          </div>
+        )}
+
         <div className="form-group">
           <label htmlFor="name" className="form-label">
-            Event Name *
+            Event name <span aria-hidden="true">*</span>
+            <span className="sr-only">(required)</span>
           </label>
           <input
             type="text"
@@ -61,16 +76,18 @@ const EventForm = ({ onSubmit, onCancel, isLoading, initialData = {}, teamName }
             value={formData.name}
             onChange={handleChange}
             className="form-input"
-            placeholder="e.g., Last deployment, Team standup, Code review"
-            required
+            placeholder="e.g. Last deployment, standup, release"
             disabled={isLoading}
+            aria-invalid={fieldError ? 'true' : 'false'}
+            aria-describedby={fieldError ? 'form-error' : undefined}
+            autoComplete="off"
           />
         </div>
-        
+
         {!loadingCategories && availableCategories.length > 0 && (
           <div className="form-group">
             <label htmlFor="category" className="form-label">
-              Category (Optional)
+              Category <span className="text-muted">(optional)</span>
             </label>
             <select
               id="category"
@@ -80,8 +97,8 @@ const EventForm = ({ onSubmit, onCancel, isLoading, initialData = {}, teamName }
               className="form-select"
               disabled={isLoading}
             >
-              <option value="">No Category</option>
-              {availableCategories.map(category => (
+              <option value="">No category</option>
+              {availableCategories.map((category) => (
                 <option key={category} value={category}>
                   {category}
                 </option>
@@ -89,11 +106,11 @@ const EventForm = ({ onSubmit, onCancel, isLoading, initialData = {}, teamName }
             </select>
           </div>
         )}
-        
+
         <div className="form-actions">
           <button
             type="button"
-            className="btn btn-outline"
+            className="btn btn-outline btn-compact"
             onClick={onCancel}
             disabled={isLoading}
           >
@@ -101,16 +118,16 @@ const EventForm = ({ onSubmit, onCancel, isLoading, initialData = {}, teamName }
           </button>
           <button
             type="submit"
-            className="btn btn-primary"
+            className="btn btn-primary btn-compact"
             disabled={isLoading || !formData.name.trim()}
           >
             {isLoading ? (
               <>
-                <div className="spinner"></div>
-                Saving...
+                <span className="spinner spinner--inline" aria-hidden="true" />
+                <span>Saving…</span>
               </>
             ) : (
-              initialData._id ? 'Update Event' : 'Create Event'
+              <span>{initialData._id ? 'Update event' : 'Create event'}</span>
             )}
           </button>
         </div>

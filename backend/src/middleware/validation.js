@@ -1,65 +1,69 @@
+const {
+  teamNameParamSchema,
+  createEventBodySchema,
+  updateTeamBodySchema,
+  eventIdParamSchema,
+} = require('../schemas/apiContracts');
+
+const formatIssues = (error) =>
+  error.errors.map((e) => ({
+    path: e.path.length ? e.path.join('.') : '(root)',
+    message: e.message,
+  }));
+
 const validateTeamName = (req, res, next) => {
-  const { teamName } = req.params;
-  
-  if (!teamName || !/^[a-zA-Z0-9-]+$/.test(teamName)) {
+  const result = teamNameParamSchema.safeParse(req.params.teamName);
+  if (!result.success) {
+    const message = result.error.errors[0]?.message || 'Invalid team name.';
     return res.status(400).json({
-      error: 'Invalid team name. Only alphanumeric characters and hyphens are allowed.'
+      error: message,
+      issues: formatIssues(result.error),
     });
   }
-  
   next();
 };
 
 const validateEvent = (req, res, next) => {
-  const { name, category } = req.body;
-  
-  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+  const result = createEventBodySchema.safeParse(req.body);
+  if (!result.success) {
+    const message = result.error.errors[0]?.message || 'Invalid request body.';
     return res.status(400).json({
-      error: 'Event name is required and must be a non-empty string.'
+      error: message,
+      issues: formatIssues(result.error),
     });
   }
-  
-  // Sanitize inputs
-  req.body.name = name.trim();
-  if (category && typeof category === 'string') {
-    req.body.category = category.trim();
-  } else {
-    req.body.category = null; // Allow null category
-  }
-  
+  req.body = result.data;
   next();
 };
 
 const validateTeam = (req, res, next) => {
-  const { displayName, description, categories } = req.body;
-  
-  if (!displayName || typeof displayName !== 'string' || displayName.trim().length === 0) {
+  const result = updateTeamBodySchema.safeParse(req.body);
+  if (!result.success) {
+    const message = result.error.errors[0]?.message || 'Invalid request body.';
     return res.status(400).json({
-      error: 'Team display name is required and must be a non-empty string.'
+      error: message,
+      issues: formatIssues(result.error),
     });
   }
-  
-  if (description && typeof description !== 'string') {
+  req.body = result.data;
+  next();
+};
+
+const validateEventId = (req, res, next) => {
+  const result = eventIdParamSchema.safeParse(req.params.eventId);
+  if (!result.success) {
+    const message = result.error.errors[0]?.message || 'Invalid event ID';
     return res.status(400).json({
-      error: 'Team description must be a string.'
+      error: message,
+      issues: formatIssues(result.error),
     });
   }
-  
-  if (categories && (!Array.isArray(categories) || !categories.every(cat => typeof cat === 'string'))) {
-    return res.status(400).json({
-      error: 'Categories must be an array of strings.'
-    });
-  }
-  
-  // Sanitize inputs
-  req.body.displayName = displayName.trim();
-  if (description) req.body.description = description.trim();
-  
   next();
 };
 
 module.exports = {
   validateTeamName,
   validateEvent,
-  validateTeam
+  validateTeam,
+  validateEventId,
 };

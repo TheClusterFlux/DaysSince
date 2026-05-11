@@ -29,22 +29,25 @@ const AddEvent = () => {
 
   return (
     <div>
-      <div className="mb-6">
-        <button
-          className="btn btn-outline mb-4"
-          onClick={() => navigate(`/${teamName}`)}
-        >
-          ← Back to Dashboard
-        </button>
-        <h1 className="text-3xl font-bold text-gray-900">Add New Event</h1>
-        <p className="text-gray-600 mt-2">
-          Create a new event to track for the {teamName} team
-        </p>
+      <div className="page-header" style={{ marginBottom: '1rem' }}>
+        <div className="page-header__text">
+          <button
+            type="button"
+            className="btn btn-outline btn-compact mb-4"
+            onClick={() => navigate(`/${teamName}`)}
+          >
+            ← Back
+          </button>
+          <h1 className="page-title">Add event</h1>
+          <p className="page-subtitle text-muted">
+            New counter for the <span className="inline-code">{teamName}</span> team.
+          </p>
+        </div>
       </div>
 
       {error && (
-        <div className="card mb-6" style={{ borderLeft: '4px solid #EF4444' }}>
-          <p className="text-red-600">{error}</p>
+        <div className="alert-banner mb-4" role="alert">
+          <p className="alert-banner__text">{error}</p>
         </div>
       )}
 
