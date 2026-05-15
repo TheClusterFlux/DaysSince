@@ -92,17 +92,9 @@ router.put(
       const db = await connect();
       const { teamName, eventId } = req.params;
 
-      const event = await db.collection('events').findOne({
-        _id: new ObjectId(eventId),
-        team: teamName,
-      });
-
-      if (!event) {
-        return res.status(404).json({ error: 'Event not found' });
-      }
-
       const now = new Date().toISOString();
-      const updatedEvent = await db.collection('events').findOneAndUpdate(
+      // findOneAndUpdate returns the document (or null), not { value }, unless includeResultMetadata is set
+      const updatedDoc = await db.collection('events').findOneAndUpdate(
         { _id: new ObjectId(eventId), team: teamName },
         {
           $push: { timestamps: now },
@@ -111,7 +103,11 @@ router.put(
         { returnDocument: 'after' }
       );
 
-      res.json(enrichEvent(updatedEvent.value));
+      if (!updatedDoc) {
+        return res.status(404).json({ error: 'Event not found' });
+      }
+
+      res.json(enrichEvent(updatedDoc));
     } catch (error) {
       console.error('Error updating event:', error);
       res.status(500).json({ error: 'Failed to update event' });
