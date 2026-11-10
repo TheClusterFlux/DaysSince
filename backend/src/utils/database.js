@@ -1,10 +1,10 @@
 const { MongoClient } = require('mongodb');
 
-let client = null;
-let db = null;
+let client;
 
 const getConnectionString = () => {
-  const password = process.env.MONGO_PASSWORD;
+  if (process.env.MONGODB_URI) return process.env.MONGODB_URI;
+  const password = encodeURIComponent(process.env.MONGO_PASSWORD);
   const isLocal = process.env.IS_LOCAL === 'true';
   
   if (isLocal) {
@@ -15,26 +15,15 @@ const getConnectionString = () => {
 };
 
 const connect = async () => {
-  if (client) return db;
-  
-  try {
-    const connectionString = getConnectionString();
-    client = new MongoClient(connectionString);
-    await client.connect();
-    db = client.db('days-since');
-    console.log('Connected to MongoDB');
-    return db;
-  } catch (error) {
-    console.error('MongoDB connection error:', error);
-    throw error;
-  }
+  if (!client) client = new MongoClient(getConnectionString());
+  await client.connect();
+  return process.env.MONGODB_URI ? client.db() : client.db('days-since');
 };
 
 const close = async () => {
   if (client) {
     await client.close();
     client = null;
-    db = null;
     console.log('MongoDB connection closed');
   }
 };

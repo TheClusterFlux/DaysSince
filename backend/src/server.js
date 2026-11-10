@@ -36,6 +36,8 @@ app.use(cors({
   credentials: true
 }));
 
+// Kubelet readiness probes must not consume the application request quota.
+app.use('/api', healthRouter);
 // Rate limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
@@ -50,7 +52,6 @@ app.use(express.urlencoded({ extended: true }));
 // API routes
 app.use('/api', eventsRouter);
 app.use('/api', teamsRouter);
-app.use('/api', healthRouter);
 
 // Serve static files from React build
 app.use(express.static(path.join(__dirname, '../frontend/build')));
